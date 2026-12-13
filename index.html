@@ -1,164 +1,701 @@
-<!DOCTYPE html>
-<html lang="de">
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domino</title><style>* { box-sizing: border-box; }
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Domino Spiel</title>
+html, body {
+  margin: 0;
+  min-height: 100%;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 30%, #7a5230 0%, #5d3d22 55%, #402a16 100%);
+  color: #fff;
+}
 
-    <style>
-        .domino {
-            display: inline-block;
-            width: 50px;
-            height: 100px;
-            border: 2px solid black;
-            margin: 5px;
-            text-align: center;
-            line-height: 50px;
-            font-family: Arial, sans-serif;
-            background-color: #f0f0f0;
-        }
+.table {
+  position: relative;
+  max-width: 980px;
+  margin: 14px auto;
+  padding: 18px 22px 22px;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 50% 38%, #2e8b57 0%, #1f6b41 58%, #155232 100%);
+  box-shadow:
+    inset 0 0 0 6px rgba(0, 0, 0, 0.18),
+    inset 0 0 90px rgba(0, 0, 0, 0.45),
+    0 18px 50px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
 
-        .domino .seite {
-            height: 50px;
-            border-bottom: 1px solid black;
-        }
-    </style>
-</head>
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+}
+h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 40px; letter-spacing: 0.06em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+.scores { display: flex; align-items: center; gap: 10px; }
+.score {
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 86px; padding: 6px 14px; border-radius: 14px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.score span { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.85; }
+.score strong { font-size: 24px; line-height: 1.1; }
+.score.turn { border-color: #ffd98a; box-shadow: 0 0 0 2px rgba(255, 217, 138, 0.55); }
+.round { font-size: 13px; opacity: 0.85; }
 
-<body>
-    <h1>Domino Spielsteine</h1>
-    <div id="winbox-mount"></div>
-    <div id="domino-container"></div>
+.area-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.16em;
+  opacity: 0.8; margin: 14px 0 6px; text-align: center;
+}
 
-    <script src="http://localhost/js/winbox/dist/winbox.bundle.min.js"></script> <!-- Winbox Bibliothek -->
-    <script>
-        class Dominostein {
-            constructor(seiten) {
-                this.seiten = seiten; // Array der Seitenwerte
-                this.player = 0; // Plaverzuordnung.
-                this.onTheTable = false; // Der Stein liegt offen auf dem Tisch? 
-                this.lastMove = 0; // in welchem SpielZug wurde der Stein zuletzt bewegt? 
-            }
-        }
+.cpu-hand { display: flex; justify-content: center; gap: 5px; min-height: 46px; }
+.tile-back {
+  width: 26px; height: 46px; border-radius: 5px;
+  background: linear-gradient(145deg, #33475e, #1d2c3d);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.4), inset 0 0 0 3px rgba(255,255,255,0.08);
+}
 
-        class Player {
-            constructor(startNummer, spielDaten, istComputer) {
-                this.startNummer = startNummer;
-                this.spielDaten = spielDaten;
-                this.ichBinComputer = istComputer;
-            }
-        };
+.status {
+  text-align: center; font-size: 17px; min-height: 26px;
+  margin: 12px 0 4px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
 
-        class Spiel {
-            constructor(anzahlSpieler, computerSpieler, steinSetGroesse, anzahlSeiten) {
-                this.anzahlSpieler = anzahlSpieler;
-                this.computerSpieler = computerSpieler;
-                this.steinSetGroesse = steinSetGroesse;
-                this.anzahlSeiten = anzahlSeiten;
-                this.steine = this.erzeugeSteine();
-                this.spieler = this.erzeugeSpieler();
-            };
+.chain-wrap { margin-top: 6px; }
+.ends { display: flex; justify-content: space-between; margin-bottom: 8px; }
+.end-chip {
+  appearance: none; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.3); color: #fff;
+  padding: 6px 16px; border-radius: 999px; font-size: 14px;
+}
+.end-chip:disabled { opacity: 0.55; cursor: default; }
+.end-chip.ready {
+  background: #ffd98a; color: #23402c; font-weight: 700;
+  border-color: #ffd98a; animation: pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
 
-            erzeugeSteine() {
-                let steine = [];
-                const generiereKombinationen = (aktuell, verbleibend) => {
-                    if (aktuell.length === this.anzahlSeiten) {
-                        steine.push(new Dominostein([...aktuell]));
-                        return;
-                    }
-                    for (let i = verbleibend; i <= this.steinSetGroesse; i++) {
-                        generiereKombinationen([...aktuell, i], i);
-                    }
-                };
-                generiereKombinationen([], 0);
-                return steine;
-            }
+.chain { position: relative; width: 100%; min-height: 120px; }
+.chain-empty {
+  text-align: center; opacity: 0.65; font-style: italic;
+  margin-top: -78px; margin-bottom: 52px; pointer-events: none;
+}
+.chain-empty.hidden { display: none; }
 
-            erzeugeSpieler() {
-                let spielerListe = [];
-                for (let i = 1; i <= this.anzahlSpieler; i++) {
-                    const istComputer = document.getElementById(`spieler-${i}-computer`).checked;
-                    spielerListe.push(new Player(i, this, istComputer));
-                }
-                return spielerListe;
-            }
-        }
+/* ---------- Domino-Stein ---------- */
+.tile {
+  position: absolute;
+  display: flex;
+  background: linear-gradient(150deg, #fffdf4, #f0e7cf);
+  border: 1px solid #b8ab8a;
+  border-radius: 8px;
+  box-shadow: 0 4px 9px rgba(0, 0, 0, 0.42), inset 0 1px 0 #fff;
+  color: #222;
+}
+.tile.horizontal { flex-direction: row; }
+.tile.vertical { flex-direction: column; }
+.tile .half {
+  flex: 1; display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 12%;
+  place-items: center;
+}
+.tile.horizontal .half:first-child { border-right: 2px solid #c9bc97; }
+.tile.vertical .half:first-child { border-bottom: 2px solid #c9bc97; }
+.tile .pip {
+  width: 78%; aspect-ratio: 1; border-radius: 50%;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.55);
+}
+.tile .pip.empty { background: transparent; box-shadow: none; }
+.tile.end-glow { box-shadow: 0 0 0 3px #ffd98a, 0 4px 9px rgba(0,0,0,0.42); }
+.tile.just-played { animation: pop 0.35s ease; }
+@keyframes pop {
+  0% { scale: 1.35; } 100% { scale: 1; }
+}
 
-        function zeigeDominosteine(steine) {
-            const container = document.getElementById('domino-container');
-            container.innerHTML = '';
-            steine.forEach(stein => {
-                const dominoDiv = document.createElement('div');
-                dominoDiv.classList.add('domino');
-                dominoDiv.innerHTML = stein.seiten.map(seite => `<div class="seite">${seite}</div>`).join('');
-                container.appendChild(dominoDiv);
-            });
-        }
+/* ---------- Spielerhand ---------- */
+.player-hand {
+  display: flex; justify-content: center; flex-wrap: wrap;
+  gap: 8px; min-height: 104px; padding: 4px 0 2px;
+}
+.hand-tile {
+  position: relative; cursor: pointer; flex: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.hand-tile:hover { transform: translateY(-5px); }
+.hand-tile.playable { box-shadow: 0 0 0 3px rgba(255, 217, 138, 0.9), 0 7px 13px rgba(0,0,0,0.45); }
+.hand-tile.selected { transform: translateY(-12px); box-shadow: 0 0 0 3px #ffd98a, 0 12px 18px rgba(0,0,0,0.5); }
+.hand-tile.dim { opacity: 0.55; }
+.hand-tile.shake { animation: shake 0.3s ease; }
+@keyframes shake {
+  25% { transform: translateX(-4px); } 75% { transform: translateX(4px); }
+}
 
-        function starteSpiel() {
-            const anzahlSpieler = parseInt(document.getElementById('anzahl-spieler').value);
-            const computerSpieler = [];
-            for (let i = 1; i <= anzahlSpieler; i++) {
-                computerSpieler.push(document.getElementById(`spieler-${i}-computer`).checked);
-            }
-            const steinSetGroesse = parseInt(document.getElementById('stein-set-groesse').value);
-            const anzahlSeiten = parseInt(document.getElementById('anzahl-seiten').value);
-            const spiel = new Spiel(anzahlSpieler, computerSpieler, steinSetGroesse, anzahlSeiten);
-            zeigeDominosteine(spiel.steine);
+.action-bar {
+  display: flex; justify-content: center; align-items: center; gap: 9px;
+  margin: 12px 0 2px; font-size: 15px;
+}
+.action-bar.hidden { display: none; }
 
-        }
+.controls {
+  display: flex; justify-content: center; gap: 9px; flex-wrap: wrap;
+  margin-top: 16px;
+}
+button {
+  appearance: none; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.14); color: #fff;
+  padding: 9px 20px; border-radius: 999px; font-size: 15px;
+  transition: background 0.15s ease;
+}
+button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.3); }
+button:disabled { opacity: 0.42; cursor: default; }
+button.ghost { background: transparent; }
+button.primary, #draw:not(:disabled), #pass:not(:disabled), #new-round {
+  background: #ffd98a; border-color: #ffd98a; color: #23402c; font-weight: 700;
+}
+#new-round.hidden { display: none; }
 
-        document.addEventListener('DOMContentLoaded', function () {
-            const einstellungenDiv = document.createElement('div');
-            document.body.appendChild(einstellungenDiv);
-            if (typeof WinBox !== 'undefined') {
-                console.log('WinBox is available');
-                const winboxInstance = new WinBox({
-                    title: 'Domino Spiel Einstellungen',
-                    x: 'center', y: 'center',
-                    width: '400px', height: '300px',
-                    background: true,
-                    mount: einstellungenDiv,
+.rules { margin-top: 18px; font-size: 14px; opacity: 0.92; }
+.rules summary { cursor: pointer; text-align: center; opacity: 0.85; }
+.rules p { line-height: 1.5; margin: 8px 4px; }
 
+.banner {
+  position: absolute; left: 50%; top: 42%;
+  transform: translate(-50%, -50%);
+  padding: 20px 36px; border-radius: 20px; text-align: center;
+  background: rgba(9, 26, 18, 0.88);
+  border: 1px solid rgba(255, 217, 138, 0.7);
+  font-size: 26px; font-family: Georgia, serif;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  pointer-events: none; z-index: 5;
+}
+.banner.hidden { display: none; }
+.banner small { display: block; font-size: 15px; font-family: inherit; margin-top: 6px; opacity: 0.9; }
 
-                });
-            } else {
-                console.error('WinBox is not defined');
-            }
-            einstellungenDiv.innerHTML = `
-                <label for="anzahl-spieler">Anzahl der Spieler (2-4):</label>
-                <select id="anzahl-spieler">
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                </select><br><br>
-                <div id="spieler-optionen"></div>
-                <label for="stein-set-groesse">Größe des Steinesets (6-12):</label>
-                <input type="number" id="stein-set-groesse" min="2" max="19" value="6"><br><br>
-                <label for="anzahl-seiten">Anzahl der Seiten pro Stein (2-6):</label>
-                <input type="number" id="anzahl-seiten" min="2" max="6" value="2"><br><br>
-                <button onclick="starteSpiel()">Spiel Starten</button>
-            `;
+.confetti {
+  position: absolute; top: -14px; width: 9px; height: 14px;
+  z-index: 4; pointer-events: none;
+  animation: fall linear forwards;
+}
+@keyframes fall {
+  to { transform: translateY(110vh) rotate(720deg); opacity: 0.7; }
+}
 
-            const spielerOptionenContainer = einstellungenDiv.querySelector('#spieler-optionen');
-            spielerOptionenContainer.innerHTML = '';
-            for (let i = 1; i <= 4; i++) {
-                spielerOptionenContainer.innerHTML += `
-                    <div id="spieler-${i}-optionen" style="display: ${i <= 2 ? 'block' : 'none'};">
-                        Spieler ${i}: <input type="checkbox" id="spieler-${i}-computer" checked> Computer<br>
-                    </div>
-                `;
-            }
+@media (max-width: 620px) {
+  .table { margin: 0; border-radius: 0; min-height: 100vh; padding: 14px 12px 20px; }
+  h1 { font-size: 30px; }
+  .score { min-width: 72px; padding: 5px 10px; }
+  .score strong { font-size: 20px; }
+  .status { font-size: 15.5px; }
+  button { padding: 8px 15px; font-size: 14px; }
+}
+</style></head>
+<body><div class="table">
+  <header>
+    <h1>Domino</h1>
+    <div class="scores">
+      <div class="score" id="score-player"><span>Du</span><strong>0</strong></div>
+      <div class="round" id="round-label">Runde 1</div>
+      <div class="score" id="score-cpu"><span>Computer</span><strong>0</strong></div>
+    </div>
+  </header>
 
-            einstellungenDiv.querySelector('#anzahl-spieler').addEventListener('change', function () {
-                const ausgewählteAnzahl = parseInt(this.value);
-                for (let i = 1; i <= 4; i++) {
-                    einstellungenDiv.querySelector(`#spieler-${i}-optionen`).style.display = i <= ausgewählteAnzahl ? 'block' : 'none';
-                }
-            });
-        });
-    </script>
-</body>
+  <section class="cpu-area">
+    <div class="area-label">Computer</div>
+    <div id="cpu-hand" class="cpu-hand"></div>
+  </section>
 
-</html><!-- EOF -->
+  <div id="status" class="status">Willkommen beim Domino!</div>
+
+  <section class="chain-wrap">
+    <div class="ends">
+      <button id="end-left" class="end-chip" disabled>Links: –</button>
+      <button id="end-right" class="end-chip" disabled>Rechts: –</button>
+    </div>
+    <div id="chain" class="chain"></div>
+    <div id="chain-empty" class="chain-empty">Noch keine Steine gelegt</div>
+  </section>
+
+  <div id="action-bar" class="action-bar hidden">
+    <span>Wo anlegen?</span>
+    <button id="play-left">Links</button>
+    <button id="play-right">Rechts</button>
+    <button id="play-cancel" class="ghost">Abbrechen</button>
+  </div>
+
+  <section class="player-area">
+    <div class="area-label">Deine Steine</div>
+    <div id="player-hand" class="player-hand"></div>
+  </section>
+
+  <nav class="controls">
+    <button id="draw" disabled>Ziehen (<span id="boneyard-count">14</span>)</button>
+    <button id="pass" disabled>Passen</button>
+    <button id="new-round" class="hidden">Neue Runde</button>
+    <button id="new-game" class="ghost">Neues Spiel</button>
+  </nav>
+
+  <details class="rules">
+    <summary>Spielregeln</summary>
+    <p>Double-Six-Satz mit 28 Steinen. Du und der Computer bekommt je 7 Steine,
+    der Rest ist der Ziehstapel. Wer den höchsten Pasch hat, beginnt mit ihm.
+    Lege einen Stein so an, dass die Punkte an einem der beiden Enden übereinstimmen.
+    Pasche werden quer gelegt. Kannst du nicht legen, ziehst du, bis ein Stein passt
+    oder der Stapel leer ist — dann musst du passen.</p>
+    <p>Wer zuerst alle Steine los ist, gewinnt die Runde und bekommt die Punkte
+    der gegnerischen Reststeine. Ist das Spiel blockiert, gewinnt die kleinere
+    Punktesumme und bekommt die Differenz.</p>
+  </details>
+
+  <div id="banner" class="banner hidden"></div>
+</div>
+
+<script>// ============================================================
+//  Domino – klassisches Legespiel gegen den Computer
+//  Double-Six-Satz (28 Steine), je 7 Steine, Ziehstapel,
+//  höchster Pasch beginnt. Punkte über mehrere Runden.
+// ============================================================
+
+const $ = id => document.getElementById(id);
+
+// ---------- Zufall (mit ?seed=123 reproduzierbar) ----------
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const seedParam = new URLSearchParams(location.search).get('seed');
+
+// ---------- Spielzustand ----------
+const G = {
+  hands: { player: [], cpu: [] },
+  boneyard: [],
+  chain: [],              // [{a, b}] a = links zur Kette, b = rechts
+  turn: 'player',
+  selected: null,         // Index in der Spielerhand
+  mustPlay: null,         // erzwungener erster Stein (höchster Pasch)
+  passes: 0,
+  over: false,
+  round: 1,
+  scores: { player: 0, cpu: 0 },
+  lastPlayed: null        // {side} für die Animation
+};
+
+const pipSum = hand => hand.reduce((s, t) => s + t[0] + t[1], 0);
+const leftEnd = () => G.chain.length ? G.chain[0].a : null;
+const rightEnd = () => G.chain.length ? G.chain[G.chain.length - 1].b : null;
+
+function fits(tile) {
+  if (!G.chain.length) return { left: true, right: true };
+  return {
+    left: tile[0] === leftEnd() || tile[1] === leftEnd(),
+    right: tile[0] === rightEnd() || tile[1] === rightEnd()
+  };
+}
+const canPlay = hand => hand.some(t => { const f = fits(t); return f.left || f.right; });
+
+// ---------- Runde starten ----------
+function newRound() {
+  const rng = seedParam !== null
+    ? mulberry32(parseInt(seedParam, 10) + G.round * 1000)
+    : Math.random;
+  const deck = [];
+  for (let a = 0; a <= 6; a++)
+    for (let b = a; b <= 6; b++) deck.push([a, b]);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  G.hands.player = deck.splice(0, 7);
+  G.hands.cpu = deck.splice(0, 7);
+  G.boneyard = deck;
+  G.chain = [];
+  G.selected = null;
+  G.mustPlay = null;
+  G.passes = 0;
+  G.over = false;
+  G.lastPlayed = null;
+
+  // Höchster Pasch beginnt
+  let best = -1, starter = 'player';
+  for (const who of ['player', 'cpu'])
+    G.hands[who].forEach((t, i) => {
+      if (t[0] === t[1] && t[0] > best) { best = t[0]; starter = who; G.mustPlay = i; }
+    });
+  G.turn = starter;
+  hideBanner();
+  if (best >= 0 && starter === 'player')
+    setStatus(`Du hast den höchsten Pasch [${best}|${best}] und beginnst.`);
+  else if (best >= 0)
+    setStatus(`Der Computer hat den höchsten Pasch [${best}|${best}] und beginnt.`);
+  else {
+    G.mustPlay = null;
+    setStatus('Kein Pasch verteilt — du beginnst mit einem Stein deiner Wahl.');
+  }
+  render();
+  if (G.turn === 'cpu') setTimeout(cpuTurn, 900);
+}
+
+// ---------- Stein legen ----------
+function playTile(who, index, side) {
+  const tile = G.hands[who].splice(index, 1)[0];
+  if (!G.chain.length) {
+    G.chain.push({ a: tile[0], b: tile[1] });
+  } else if (side === 'left') {
+    const match = leftEnd();
+    G.chain.unshift({ a: tile[0] === match ? tile[1] : tile[0], b: match });
+  } else {
+    const match = rightEnd();
+    G.chain.push({ a: match, b: tile[0] === match ? tile[1] : tile[0] });
+  }
+  G.lastPlayed = side;
+  G.selected = null;
+  G.mustPlay = null;
+  G.passes = 0;
+  clickSound();
+
+  if (G.hands[who].length === 0) {
+    const other = who === 'player' ? 'cpu' : 'player';
+    endRound(who, pipSum(G.hands[other]),
+      who === 'player' ? 'Du bist alle Steine los!' : 'Der Computer ist alle Steine los.');
+    return;
+  }
+  G.turn = who === 'player' ? 'cpu' : 'player';
+  if (G.turn === 'player') {
+    setStatus(canPlay(G.hands.player)
+      ? 'Du bist dran.'
+      : G.boneyard.length
+        ? 'Kein Stein passt — du musst ziehen.'
+        : 'Kein Stein passt und der Stapel ist leer — du musst passen.');
+    render();
+  } else {
+    setStatus('Der Computer ist dran …');
+    render();
+    setTimeout(cpuTurn, 850);
+  }
+}
+
+function passTurn(who) {
+  G.passes++;
+  G.selected = null;
+  if (G.passes >= 2) {
+    const p = pipSum(G.hands.player), c = pipSum(G.hands.cpu);
+    if (p === c) endRound(null, 0, `Blockiert — Gleichstand mit je ${p} Punkten.`);
+    else if (p < c) endRound('player', c - p, `Blockiert — du hast weniger Punkte (${p} zu ${c}).`);
+    else endRound('cpu', p - c, `Blockiert — der Computer hat weniger Punkte (${c} zu ${p}).`);
+    return;
+  }
+  G.turn = who === 'player' ? 'cpu' : 'player';
+  setStatus(who === 'player' ? 'Du passt. Der Computer ist dran …' : 'Der Computer passt. Du bist dran.');
+  render();
+  if (G.turn === 'cpu') setTimeout(cpuTurn, 850);
+}
+
+function endRound(winner, points, reason) {
+  G.over = true;
+  if (winner) G.scores[winner] += points;
+  const title = winner === 'player' ? 'Runde gewonnen! 🎉'
+              : winner === 'cpu' ? 'Runde verloren'
+              : 'Unentschieden';
+  setStatus(reason);
+  showBanner(title, winner ? `+${points} Punkte · Stand ${G.scores.player} : ${G.scores.cpu}` : reason);
+  if (winner === 'player') confetti();
+  render();
+}
+
+// ---------- Computer ----------
+function cpuTurn() {
+  if (G.over || G.turn !== 'cpu') return;
+  if (!canPlay(G.hands.cpu)) {
+    if (G.boneyard.length) {
+      G.hands.cpu.push(G.boneyard.pop());
+      setStatus(`Der Computer zieht … (${G.boneyard.length} im Stapel)`);
+      render();
+      setTimeout(cpuTurn, 650);
+    } else {
+      passTurn('cpu');
+    }
+    return;
+  }
+  // Stein mit den meisten Punkten ablegen; Seite so wählen,
+  // dass das neue Ende möglichst oft in der eigenen Hand vorkommt
+  let bestI = -1, bestSide = 'right', bestScore = -1;
+  G.hands.cpu.forEach((tile, i) => {
+    if (G.mustPlay !== null && i !== G.mustPlay) return;
+    const f = fits(tile);
+    for (const side of ['left', 'right']) {
+      if (!f[side]) continue;
+      const match = side === 'left' ? leftEnd() : rightEnd();
+      const newEnd = !G.chain.length ? tile[1]
+        : (tile[0] === match ? tile[1] : tile[0]);
+      const own = G.hands.cpu.filter(t => t.includes(newEnd)).length;
+      const score = (tile[0] + tile[1]) * 10 + own + (tile[0] === tile[1] ? 3 : 0);
+      if (score > bestScore) { bestScore = score; bestI = i; bestSide = side; }
+    }
+  });
+  playTile('cpu', bestI, G.chain.length ? bestSide : 'right');
+}
+
+// ---------- Spieler-Aktionen ----------
+function onHandTile(index, el) {
+  if (G.over || G.turn !== 'player') return;
+  if (G.mustPlay !== null && index !== G.mustPlay) {
+    shake(el);
+    setStatus('Du musst mit dem höchsten Pasch beginnen.');
+    return;
+  }
+  const f = fits(G.hands.player[index]);
+  if (!f.left && !f.right) {
+    shake(el);
+    setStatus('Dieser Stein passt an kein Ende.');
+    return;
+  }
+  if (!G.chain.length) { playTile('player', index, 'right'); return; }
+  if (f.left && f.right && leftEnd() !== rightEnd()) {
+    G.selected = G.selected === index ? null : index;
+    render();
+  } else {
+    playTile('player', index, f.left ? 'left' : 'right');
+  }
+}
+
+$('draw').addEventListener('click', () => {
+  if (G.over || G.turn !== 'player' || !G.boneyard.length) return;
+  G.hands.player.push(G.boneyard.pop());
+  setStatus(canPlay(G.hands.player)
+    ? 'Gezogen — jetzt passt ein Stein.'
+    : G.boneyard.length
+      ? 'Passt immer noch nicht — weiter ziehen.'
+      : 'Stapel leer und nichts passt — du musst passen.');
+  render();
+});
+$('pass').addEventListener('click', () => {
+  if (G.over || G.turn !== 'player') return;
+  passTurn('player');
+});
+$('play-left').addEventListener('click', () => {
+  if (G.selected !== null) playTile('player', G.selected, 'left');
+});
+$('play-right').addEventListener('click', () => {
+  if (G.selected !== null) playTile('player', G.selected, 'right');
+});
+$('play-cancel').addEventListener('click', () => { G.selected = null; render(); });
+$('end-left').addEventListener('click', () => {
+  if (G.selected !== null && fits(G.hands.player[G.selected]).left)
+    playTile('player', G.selected, 'left');
+});
+$('end-right').addEventListener('click', () => {
+  if (G.selected !== null && fits(G.hands.player[G.selected]).right)
+    playTile('player', G.selected, 'right');
+});
+$('new-round').addEventListener('click', () => { G.round++; newRound(); });
+$('new-game').addEventListener('click', () => {
+  G.scores = { player: 0, cpu: 0 };
+  G.round = 1;
+  newRound();
+});
+addEventListener('resize', render);
+
+// ---------- Darstellung ----------
+const PIP_POS = {
+  0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8],
+  4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+};
+const PIP_COLOR = ['#888', '#c0392b', '#2471a3', '#1e8449', '#7d3c98', '#b9770e', '#117a65'];
+
+function halfEl(value) {
+  const half = document.createElement('div');
+  half.className = 'half';
+  for (let i = 0; i < 9; i++) {
+    const pip = document.createElement('div');
+    const on = PIP_POS[value].includes(i);
+    pip.className = 'pip' + (on ? '' : ' empty');
+    if (on) pip.style.background = PIP_COLOR[value];
+    half.appendChild(pip);
+  }
+  return half;
+}
+function tileEl(a, b, vertical) {
+  const el = document.createElement('div');
+  el.className = 'tile ' + (vertical ? 'vertical' : 'horizontal');
+  el.append(halfEl(a), halfEl(b));
+  return el;
+}
+
+function setStatus(text) { $('status').textContent = text; }
+function shake(el) {
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+}
+function showBanner(title, sub) {
+  const banner = $('banner');
+  banner.innerHTML = '';
+  banner.append(document.createTextNode(title));
+  const small = document.createElement('small');
+  small.textContent = sub;
+  banner.appendChild(small);
+  banner.classList.remove('hidden');
+}
+function hideBanner() { $('banner').classList.add('hidden'); }
+
+function confetti() {
+  const table = document.querySelector('.table');
+  const colors = ['#ffd98a', '#ff8fb3', '#7fd4a8', '#8fc7ff', '#ffffff'];
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = Math.random() * 100 + '%';
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+    c.style.animationDelay = Math.random() * 0.5 + 's';
+    table.appendChild(c);
+    setTimeout(() => c.remove(), 3800);
+  }
+}
+
+let audioCtx = null;
+function clickSound() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(620, audioCtx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(240, audioCtx.currentTime + 0.07);
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.09);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.1);
+  } catch (e) { /* kein Ton, kein Problem */ }
+}
+
+function render() {
+  // Punkte & Runde
+  $('score-player').querySelector('strong').textContent = G.scores.player;
+  $('score-cpu').querySelector('strong').textContent = G.scores.cpu;
+  $('score-player').classList.toggle('turn', !G.over && G.turn === 'player');
+  $('score-cpu').classList.toggle('turn', !G.over && G.turn === 'cpu');
+  $('round-label').textContent = 'Runde ' + G.round;
+  $('boneyard-count').textContent = G.boneyard.length;
+
+  // Computerhand (Rückseiten)
+  const cpuHand = $('cpu-hand');
+  cpuHand.innerHTML = '';
+  G.hands.cpu.forEach(() => {
+    const back = document.createElement('div');
+    back.className = 'tile-back';
+    cpuHand.appendChild(back);
+  });
+
+  renderChain();
+
+  // Enden-Chips
+  const sel = G.selected !== null ? G.hands.player[G.selected] : null;
+  const selFits = sel ? fits(sel) : { left: false, right: false };
+  const chipL = $('end-left'), chipR = $('end-right');
+  chipL.textContent = 'Links: ' + (leftEnd() ?? '–');
+  chipR.textContent = 'Rechts: ' + (rightEnd() ?? '–');
+  chipL.disabled = !(sel && selFits.left);
+  chipR.disabled = !(sel && selFits.right);
+  chipL.classList.toggle('ready', !!(sel && selFits.left));
+  chipR.classList.toggle('ready', !!(sel && selFits.right));
+  $('action-bar').classList.toggle('hidden', !sel);
+  if (sel) {
+    $('play-left').disabled = !selFits.left;
+    $('play-right').disabled = !selFits.right;
+  }
+
+  // Spielerhand
+  const hand = $('player-hand');
+  hand.innerHTML = '';
+  const myTurn = !G.over && G.turn === 'player';
+  const anyPlayable = canPlay(G.hands.player);
+  G.hands.player.forEach((tile, i) => {
+    const el = tileEl(tile[0], tile[1], true);
+    el.classList.add('hand-tile');
+    const f = fits(tile);
+    const playable = myTurn && (f.left || f.right) &&
+      (G.mustPlay === null || i === G.mustPlay);
+    el.classList.toggle('playable', playable);
+    el.classList.toggle('selected', G.selected === i);
+    el.classList.toggle('dim', myTurn && anyPlayable && !playable);
+    const w = innerWidth < 620 ? 42 : 50;
+    el.style.width = w + 'px';
+    el.style.height = w * 2 + 'px';
+    el.title = `[${tile[0]}|${tile[1]}]`;
+    el.addEventListener('click', () => onHandTile(i, el));
+    hand.appendChild(el);
+  });
+
+  // Knöpfe
+  $('draw').disabled = !(myTurn && !anyPlayable && G.boneyard.length > 0);
+  $('pass').disabled = !(myTurn && !anyPlayable && G.boneyard.length === 0);
+  $('new-round').classList.toggle('hidden', !G.over);
+}
+
+function renderChain() {
+  const chain = $('chain');
+  chain.innerHTML = '';
+  $('chain-empty').classList.toggle('hidden', G.chain.length > 0);
+  if (!G.chain.length) { chain.style.height = '120px'; return; }
+
+  const width = chain.clientWidth || 600;
+  const L = width < 520 ? 72 : 96;       // Steinlänge
+  const W = L / 2, gap = 6;
+  const perRow = Math.max(3, Math.floor((width + gap) / (L + gap)));
+  const rows = Math.ceil(G.chain.length / perRow);
+  const rowStep = W + 24;
+  chain.style.height = (rows * rowStep + W) + 'px';
+
+  const sel = G.selected !== null ? G.hands.player[G.selected] : null;
+  const selFits = sel ? fits(sel) : { left: false, right: false };
+
+  const tileWidth = t => (t.a === t.b ? W : L);
+  G.chain.forEach((tile, i) => {
+    const row = Math.floor(i / perRow);
+    const pos = i % perRow;
+    const reversed = row % 2 === 1;
+    const isDouble = tile.a === tile.b;
+    const el = isDouble
+      ? tileEl(tile.a, tile.b, true)
+      : tileEl(reversed ? tile.b : tile.a, reversed ? tile.a : tile.b, false);
+    el.style.width = tileWidth(tile) + 'px';
+    el.style.height = (isDouble ? L : W) + 'px';
+    // Steine dicht an dicht; umgekehrte Reihen laufen rechts nach links
+    const rowStart = row * perRow;
+    const rowTiles = G.chain.slice(rowStart, rowStart + perRow);
+    const rowWidth = rowTiles.reduce((sum, t) => sum + tileWidth(t), 0) +
+      gap * (rowTiles.length - 1);
+    let before = 0;
+    for (let k = rowStart; k < i; k++) before += tileWidth(G.chain[k]) + gap;
+    el.style.left = (reversed
+      ? rowWidth - before - tileWidth(tile)
+      : before) + 'px';
+    el.style.top = (row * rowStep + (isDouble ? -(L - W) / 2 + W / 2 : W / 2)) + 'px';
+    if (i === 0 && selFits.left) el.classList.add('end-glow');
+    if (i === G.chain.length - 1 && selFits.right) el.classList.add('end-glow');
+    if ((G.lastPlayed === 'left' && i === 0) ||
+        (G.lastPlayed !== 'left' && i === G.chain.length - 1))
+      el.classList.add('just-played');
+    chain.appendChild(el);
+  });
+  G.lastPlayed = null;
+}
+
+// ---------- Start ----------
+newRound();
+
+// Für Tests und späteres Weiterbauen
+window.DominoSpiel = { G, newRound, playTile, fits, canPlay, render };
+</script></body></html>
